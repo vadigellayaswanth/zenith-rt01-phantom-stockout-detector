@@ -197,9 +197,12 @@ def test_all_8_dashboard_pages_and_filters(
     inv_metrics = {m.label: m.value for m in at.metric}
     assert inv_metrics["Zero-sales streak (D-1)"] == "22 days"
 
-    # 5. Inventory Analytics
+    # 5. Inventory Analytics (verify no investigation forms retained)
     at.sidebar.radio("nav_page").set_value("Inventory Analytics").run()
     assert not at.exception
+    inv_ana_md = "\n".join(m.value for m in at.markdown)
+    assert "Log Action" not in inv_ana_md
+    assert "Workflow Status" not in inv_ana_md
 
     # 6. Model Performance
     at.sidebar.radio("nav_page").set_value("Model Performance").run()
@@ -278,3 +281,40 @@ def test_feedback_map_scoped_to_audit_date_preserves_snooze(tmp_path: Path) -> N
     fb_sep2 = get_latest_feedback_map("STR-5J19", audit_date="2026-09-02", db_path=db_file)
     assert fb_sep2["SKU-Z6XJO3"]["status"] == "Pending investigation"
     assert is_snooze_active(fb_sep2["SKU-Z6XJO3"]["snooze_until"], "2026-09-02") is True
+
+
+def test_gemini_copilot_sidebar_configured_and_missing_url(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify sidebar AI Retail Copilot link validation and graceful missing-URL fallback."""
+    import dashboard.app as dash_app
+    import dashboard.feedback_store as feedback_store
+
+    monkeypatch.setattr(feedback_store, "DEFAULT_FEEDBACK_DB_PATH", tmp_path / "copilot_test.db")
+    empty_env = tmp_path / ".env"
+
+    # 1. Missing URL -> no crash, helpful config message shown
+    monkeypatch.delenv("GEMINI_AGENT_URL", raising=False)
+    assert dash_app._get_valid_gemini_agent_url(env_path=empty_env) is None
+
+    # 2. Invalid / non-HTTPS URL rejected
+    monkeypatch.setenv("GEMINI_AGENT_URL", "http://example.com/agent")
+    assert dash_app._get_valid_gemini_agent_url(env_path=empty_env) is None
+
+    # 3. Valid HTTPS Gemini Enterprise URL accepted and rendered in sidebar
+    valid_url = "https://vertexaisearch.cloud.google.com/u/0/home/cid/test/r/agent/123/session/-"
+    monkeypatch.setenv("GEMINI_AGENT_URL", valid_url)
+    assert dash_app._get_valid_gemini_agent_url(env_path=empty_env) == valid_url
+
+    app_path = Path(__file__).resolve().parents[1] / "dashboard" / "app.py"
+    at_ok = AppTest.from_file(app_path, default_timeout=20).run()
+    assert not at_ok.exception
+    sidebar_md = "\n".join(m.value for m in at_ok.sidebar.markdown)
+    assert "AI Retail Copilot" in sidebar_md
+
+    # 4. Missing URL in AppTest -> renders cleanly without exception
+    monkeypatch.delenv("GEMINI_AGENT_URL", raising=False)
+    monkeypatch.setattr(dash_app, "_get_valid_gemini_agent_url", lambda env_path=None: None)
+    at_missing = AppTest.from_file(app_path, default_timeout=20).run()
+    assert not at_missing.exception

@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import html
 import json
+import os
 import sys
 from pathlib import Path
+from urllib.parse import urlparse
 
 import pandas as pd
 import plotly.graph_objects as go
@@ -313,6 +315,34 @@ def _workflow_pill_html(status: str) -> str:
     return f'<span class="pill {pill_cls}">{html.escape(status)}</span>'
 
 
+def _get_valid_gemini_agent_url(env_path: Path | None = None) -> str | None:
+    """Return a validated HTTPS Gemini Enterprise URL from GEMINI_AGENT_URL or local .env."""
+    raw_url = os.environ.get("GEMINI_AGENT_URL", "").strip()
+    if not raw_url:
+        local_env = env_path or (PROJECT_ROOT / ".env")
+        if local_env.is_file():
+            for line in local_env.read_text(encoding="utf-8").splitlines():
+                stripped = line.strip()
+                if stripped.startswith("GEMINI_AGENT_URL="):
+                    raw_url = stripped.split("=", 1)[1].strip().strip('"').strip("'")
+                    break
+    if not raw_url:
+        return None
+    parsed = urlparse(raw_url)
+    allowed_hosts = {
+        "vertexaisearch.cloud.google.com",
+        "business.gemini.google.com",
+        "gemini.google.com",
+    }
+    is_valid_host = (
+        parsed.netloc in allowed_hosts
+        or parsed.netloc.endswith(".cloud.google.com")
+    )
+    if parsed.scheme == "https" and is_valid_host and bool(parsed.path):
+        return raw_url
+    return None
+
+
 def main() -> None:
     st.set_page_config(
         page_title="Khaali Shelf — Retail Intelligence | Team Traxmax",
@@ -411,6 +441,30 @@ def main() -> None:
             """,
             unsafe_allow_html=True,
         )
+
+        st.markdown(
+            """
+            <div class="sidebar-footer" style="margin-top:0.6rem;">
+                <strong style="color:#FFFFFF;font-size:0.84rem;">AI Retail Copilot</strong><br>
+                <span style="color:#CBD5E1;font-size:0.73rem;">
+                    Ask questions about suspicious products, store comparisons, revenue exposure and inspection recommendations.
+                </span>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        copilot_url = _get_valid_gemini_agent_url()
+        if copilot_url:
+            st.link_button(
+                "🤖 Open AI Copilot ↗",
+                url=copilot_url,
+                width="stretch",
+            )
+            st.caption("Powered by Gemini Enterprise | Historical Knowledge Snapshot")
+        else:
+            st.caption(
+                "Set `GEMINI_AGENT_URL` (valid HTTPS Gemini Enterprise URL) in PowerShell or `.env` to enable the external Copilot link."
+            )
 
     store_day_alerts = (
         alerts_df[
@@ -560,7 +614,7 @@ def main() -> None:
         with k2:
             render_kpi_card("Total Suspicious SKUs", f"{chain_skus:,}", f"Up to {DAILY_AUDIT_CAPACITY} SKUs per store-day", accent="blue")
         with k3:
-            render_kpi_card("Est. Daily Revenue at Risk", f"INR {chain_rev:,.2f}", "Upper-bound exposure (not guaranteed)", accent="amber")
+            render_kpi_card("Est. Daily Revenue at Risk", f"INR {chain_rev:,.2f}", "Estimated revenue exposure (not guaranteed)", accent="amber")
         with k4:
             render_kpi_card("Highest-Exposure Store", top_exp_store, _format_store_label(top_exp_store, store_meta), accent="red")
 
@@ -961,7 +1015,11 @@ def main() -> None:
                         "category": st.column_config.TextColumn("Category"),
                         "recorded_inventory": st.column_config.NumberColumn("Stock (D-1)", format="%.0f"),
                         "zero_sales_streak": st.column_config.NumberColumn("Streak (Days)", format="%d"),
-                        "confidence": st.column_config.NumberColumn("Confidence (Score)", format="%.4f"),
+                        "confidence": st.column_config.NumberColumn(
+                            "Suspicion Score",
+                            format="%.4f",
+                            help="Monotonic R5 anomaly score in [0, 1], not a calibrated probability.",
+                        ),
                         "estimated_daily_revenue_at_risk": st.column_config.NumberColumn("Daily Exposure", format="INR %.2f"),
                         "workflow_status": st.column_config.TextColumn("Workflow Status"),
                         "manager_status": st.column_config.TextColumn("Physical Outcome"),
@@ -1075,20 +1133,19 @@ def main() -> None:
                     selected_sku,
                     d_minus_1_str,
                 )
-                latest_inv_display = (
+                latest_inv_short = (
                     f"{float(item['recorded_inventory']):.0f} units"
                     if pd.notna(item["recorded_inventory"])
                     else "Missing"
                 )
+                latest_inv_date = d_minus_1_str
                 if not history_df.empty and history_df["on_hand_eod"].notna().any():
                     latest_row = history_df.loc[history_df["on_hand_eod"].notna()].iloc[-1]
-                    latest_inv_display = (
-                        f"{float(latest_row['on_hand_eod']):.0f} units "
-                        f"({pd.Timestamp(latest_row['date']).strftime('%Y-%m-%d')})"
-                    )
+                    latest_inv_short = f"{float(latest_row['on_hand_eod']):.0f} units"
+                    latest_inv_date = pd.Timestamp(latest_row["date"]).strftime("%Y-%m-%d")
 
                 e1, e2, e3, e4 = st.columns(4)
-                e1.metric("Stock (<= D-1)", latest_inv_display)
+                e1.metric("Stock (<= D-1)", latest_inv_short, help=f"Latest recorded EOD stock as of {latest_inv_date}")
                 e2.metric("Last sale date", last_pos_date or "None recorded")
                 e3.metric("Zero-sales streak (D-1)", f"{int(item['zero_sales_streak'])} days")
                 e4.metric("R5 Rank / Suspicion Score", f"#{int(item['rank'])} ({float(item['confidence']):.4f})")
@@ -1149,7 +1206,7 @@ def main() -> None:
 
                 st.caption(
                     f"Temporal safeguard: strictly ends at `{d_minus_1_str}` (D-1). "
-                    f"Confidence `{float(item['confidence']):.4f}` is an R5 suspicion score, not a calibrated probability."
+                    f"Suspicion Score `{float(item['confidence']):.4f}` is an R5 anomaly-score transform in [0, 1], not a calibrated probability."
                 )
 
             # Link physically verified, eligible slow-moving products to Smart Offers
@@ -1554,7 +1611,7 @@ def main() -> None:
             "- **Annualization assumption:** Multiplying by 365 assumes sustained comparable daily exposure.\n"
             "- **Revenue vs. profit:** Revenue at risk is gross sales exposure, not profit margin.\n"
             "- **No double-counting:** Repeated alerts across dates must not be summed as independent annual losses.\n"
-            "- **Confidence score:** Detection confidence is a monotonic anomaly-score transform, not a calibrated probability.",
+            "- **Suspicion Score:** Detection `confidence` is a monotonic R5 anomaly-score transform in `[0, 1]`, not a calibrated probability.",
             title="Financial Methodology & Disclaimers",
         )
 
@@ -1610,19 +1667,6 @@ def main() -> None:
     # PAGE 9: SMART OFFERS & PROMOTIONS
     # ==========================================================================
     elif nav_page == "Smart Offers & Promotions":
-        st.markdown(
-            """
-            <style>
-            .block-container,
-            div[data-testid="stMainBlockContainer"] {
-                max-width: 100% !important;
-                padding-left: 1.5rem !important;
-                padding-right: 1.5rem !important;
-            }
-            </style>
-            """,
-            unsafe_allow_html=True,
-        )
         st.markdown(
             f"""
             <div class="hero-banner">
@@ -1801,17 +1845,26 @@ def main() -> None:
 
                     st.markdown("<div style='height:0.45rem'></div>", unsafe_allow_html=True)
 
+                    is_offer_eligible = bool(selected_offer["actionable"]) and not bool(selected_offer["discount_withheld"])
+                    disc_card_title = "Suggested Discount" if is_offer_eligible else "Simulated Discount"
+                    price_card_title = "Discounted Price" if is_offer_eligible else "Simulated Promo Price"
+                    disc_card_delta = (
+                        f"{selected_offer['recommended_offer_type']}"
+                        if is_offer_eligible
+                        else f"{selected_offer['recommended_offer_type']} (Conditional simulation)"
+                    )
+
                     sc4, sc5, sc6 = st.columns(3, gap="small")
                     with sc4:
                         render_kpi_card(
-                            "Suggested Discount",
+                            disc_card_title,
                             f"{int(selected_offer['recommended_discount_pct'])}%",
-                            f"{selected_offer['recommended_offer_type']}",
+                            disc_card_delta,
                             accent="teal" if not bool(selected_offer["discount_withheld"]) else "red",
                         )
                     with sc5:
                         render_kpi_card(
-                            "Discounted Price",
+                            price_card_title,
                             f"INR {selected_offer['discounted_price_inr']:.2f}",
                             f"Safe margin cap: {int(selected_offer['margin_protected_cap_pct'])}%",
                             accent="teal",
@@ -1926,8 +1979,13 @@ def main() -> None:
                                     value=cur_dec.get("notes", ""),
                                     key=f"promo_dec_notes_{offer_sku}",
                                 )
-                                if st.form_submit_button("Save promotion decision", type="primary", width="stretch"):
-                                    if dec_choice == "Approved" and not bool(selected_offer["actionable"]):
+                                if st.form_submit_button(
+                                    "Save promotion decision",
+                                    type="primary",
+                                    width="stretch",
+                                    disabled=not is_offer_eligible,
+                                ):
+                                    if dec_choice == "Approved" and not is_offer_eligible:
                                         st.error(
                                             "Cannot approve promotion until physical stock availability is verified for this audit."
                                         )

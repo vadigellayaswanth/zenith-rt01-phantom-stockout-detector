@@ -68,7 +68,7 @@ Stored under `data/raw/R1_Phantom_StockOut_Detector/R1_Phantom_StockOut_Detector
 | Component | Technology | Purpose |
 | :--- | :--- | :--- |
 | **Core Data & Math** | Python `3.13.14`, `pandas`, `numpy`, `pyarrow`, `scipy`, `Decimal` | Vectorized `D - 1` Parquet queries, rolling demand, statistical scoring, exact monetary rounding. |
-| **Configuration & Testing** | `PyYAML`, `pytest`, `streamlit.testing.v1.AppTest` | Configuration schema and 91 automated unit/integration/UI tests. |
+| **Configuration & Testing** | `PyYAML`, `pytest`, `streamlit.testing.v1.AppTest` | Configuration schema and 92 automated unit/integration/UI tests. |
 | **Dashboard & Charts** | `streamlit`, `plotly` | 9-page interactive retail operations UI and D-1 evidence visualizations. |
 | **Local Persistence** | `sqlite3` (`data/processed/manager_feedback.db`) | Isolated local tables for physical verification, workflow tracking, and promotion approvals. |
 | **Static AI Copilot** | Gemini Enterprise (`agent_knowledge/`) | Read-only prompt-based retail operations copilot grounded in exported CSV/Markdown snapshots. |
@@ -180,6 +180,7 @@ Three isolated SQLite tables in `data/processed/manager_feedback.db` (all querie
 
 ### Gemini Enterprise AI Copilot (`agent_knowledge/`)
 - **Setup:** Prompt-based chat agent (**Khaali Shelf AI – Retail Operations Copilot**, configured on Gemini Enterprise with Gemini Flash 3.8 as reported by the team) using static uploads (`agent_knowledge.md`, `agent_alerts.csv`, `agent_store_summary.csv`), exact system instructions (`agent_knowledge/agent_instructions.md`), and setup/verification steps (`agent_knowledge/agent_setup.md`).
+- **Sidebar External Navigation (`GEMINI_AGENT_URL`):** The dashboard sidebar includes an **AI Retail Copilot** link (`st.link_button`) that opens the Gemini Enterprise agent in a new browser tab when `GEMINI_AGENT_URL` is configured (via PowerShell or gitignored `.env`; see `.env.example`). This is **external browser navigation only**—not a live API integration—and never sends dashboard data, store IDs, SKUs, inventory, predictions, or manager feedback to Gemini. Authorized Gemini Enterprise workspace access may be required to open the external link.
 - **Capabilities & Guardrails:** Read-only Top-20 briefings, R5 alert explanations, `ROUND_HALF_UP` exposure math, English/Telugu/Hindi support, strict refusal of fabricated SKUs/out-of-window dates (`agent_demo_questions.md`), and **no** live ERP/POS/dashboard API integration.
 
 ---
@@ -203,7 +204,7 @@ zenith-rt01-phantom-stockout-detector/
 │   ├── recommendations/discount_engine.py # Independent Smart Offers & margin engine
 │   └── pipeline.py                   # End-to-end R5 orchestrator
 ├── submission/                       # Official R1_predictions.csv & R1_predictions_dev.csv
-├── tests/                            # 91 automated unit, integration, and AppTest checks
+├── tests/                            # 92 automated unit, integration, and AppTest checks
 ├── requirements.txt                  # Core dependency version ranges
 ├── requirements.lock                 # Exact 119-package environment lockfile
 └── score.json                        # Official organiser evaluate.py dev results
@@ -215,7 +216,11 @@ zenith-rt01-phantom-stockout-detector/
 
 ### Prerequisites & Installation
 - **Verified Python Version:** Python `3.13.14` (compatible with Python `>= 3.9` required by `evaluate.py`).
-- **Environment Variables:** **None required** (all processing is local; no `.env` or `.streamlit/secrets.toml` is needed).
+- **Environment Variables:** Core pipeline and tests require **no** environment variables or API keys. Optionally set `GEMINI_AGENT_URL` (see `.env.example`) to enable the sidebar **Open AI Copilot** external link in the dashboard:
+  ```powershell
+  $env:GEMINI_AGENT_URL = "https://vertexaisearch.cloud.google.com/u/0/home/cid/<workspace-id>/r/agent/<agent-id>/session/-?hl=en_US"
+  ```
+  *(Alternatively, place `GEMINI_AGENT_URL=...` in a local gitignored `.env` file. Authorized Gemini Enterprise access may be required.)*
 
 ```powershell
 # 1. Create and activate virtual environment (Windows PowerShell)
@@ -252,7 +257,7 @@ pip install -r requirements.txt
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -v
 ```
-- **Verified Test Result:** **`91 passed, 0 failed`** in `23.41s` across all 8 test modules (`test_loader.py`, `test_demand_estimator.py`, `test_phantom_detector.py`, `test_ranker.py`, `test_pipeline.py`, `test_structure.py`, `test_dashboard_phase3.py`, `test_discount_engine.py`).
+- **Verified Test Result:** **`92 passed, 0 failed`** in `13.41s` across all 8 test modules (`test_loader.py`, `test_demand_estimator.py`, `test_phantom_detector.py`, `test_ranker.py`, `test_pipeline.py`, `test_structure.py`, `test_dashboard_phase3.py`, `test_discount_engine.py`).
 
 ---
 

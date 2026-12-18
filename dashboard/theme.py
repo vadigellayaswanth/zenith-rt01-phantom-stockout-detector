@@ -38,10 +38,13 @@ def inject_theme_css() -> None:
         .stApp {
             background-color: #F8FAFC;
         }
-        .block-container {
+        .block-container,
+        div[data-testid="stMainBlockContainer"] {
             padding-top: 1.3rem;
             padding-bottom: 2.2rem;
-            max-width: 1340px;
+            padding-left: 1.5rem;
+            padding-right: 1.5rem;
+            max-width: 100%;
         }
 
         /* Native bordered containers styled like SaaS cards */
@@ -68,9 +71,27 @@ def inject_theme_css() -> None:
         section[data-testid="stSidebar"] div[data-baseweb="select"] * {
             color: #0F172A !important;
         }
-        section[data-testid="stSidebar"] div[data-baseweb="select"] svg {
+        section[data-testid="stSidebar"] div[data-baseweb="select"] svg,
+        section[data-testid="stSidebar"] div[data-baseweb="select"] svg path {
             fill: #0F172A !important;
             color: #0F172A !important;
+        }
+        section[data-testid="stSidebar"] div[data-testid="stLinkButton"] a,
+        section[data-testid="stSidebar"] a[data-testid="stBaseLinkButton-secondary"] {
+            background: #2563EB !important;
+            border: 1px solid #3B82F6 !important;
+            color: #FFFFFF !important;
+            font-weight: 600 !important;
+            border-radius: 8px !important;
+        }
+        section[data-testid="stSidebar"] div[data-testid="stLinkButton"] a *,
+        section[data-testid="stSidebar"] a[data-testid="stBaseLinkButton-secondary"] * {
+            color: #FFFFFF !important;
+        }
+        section[data-testid="stSidebar"] div[data-testid="stLinkButton"] a:hover,
+        section[data-testid="stSidebar"] a[data-testid="stBaseLinkButton-secondary"]:hover {
+            background: #1D4ED8 !important;
+            color: #FFFFFF !important;
         }
         div[data-baseweb="popover"] ul[role="listbox"],
         div[data-baseweb="popover"] ul[role="listbox"] li {
@@ -328,13 +349,12 @@ def inject_theme_css() -> None:
             display: flex;
             align-items: stretch;
             gap: 0.4rem;
-            flex-wrap: nowrap;
-            overflow-x: auto;
+            flex-wrap: wrap;
             padding-top: 0.2rem;
         }
         .pipe-node {
-            flex: 1 1 0;
-            min-width: 140px;
+            flex: 1 1 120px;
+            min-width: 120px;
             background: #F8FAFC;
             border: 1px solid #E2E8F0;
             border-radius: 10px;
