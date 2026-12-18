@@ -1,0 +1,27 @@
+# ZENITH 2K26 — RT-01: The Phantom Stock-Out Detector
+# Basic project configuration (parameter placeholders only; no dataset assumptions).
+
+project:
+  name: "zenith-rt01-phantom-stockout-detector"
+  track: "RT-01"
+  event: "ZENITH 2K26"
+
+paths:
+  raw_data_dir: "data/raw"
+  processed_data_dir: "data/processed"
+  snooze_store_path: "data/processed/snoozed_skus.json"
+
+demand_estimation:
+  lookback_window_days: 28
+  min_history_days: 14
+
+detection:
+  min_zero_sales_streak_days: 3
+  probability_threshold: 0.5
+
+ranking:
+  top_k_per_store: 20
+  default_snooze_days: 7
+
+evaluation:
+  k: 20

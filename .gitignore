@@ -221,3 +221,22 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Project data files (keep directory placeholders tracked)
+data/raw/*
+data/processed/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+*.csv
+!submission/*.csv
+*.parquet
+*.xlsx
+*.db
+*.sqlite
+*.sqlite3
+integration_reference/
+backups/
+*.zip
+experiments/detector_ablation/
+submission/experiment_n*/
+
